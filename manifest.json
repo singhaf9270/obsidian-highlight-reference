@@ -1,9 +1,9 @@
 {
   "id": "highlight-reference",
   "name": "Highlight Reference",
-  "version": "1.0.4",
-  "minAppVersion": "1.0.0",
-  "description": "Show meanings for ==highlighted== words from a glossary note referenced in each note's frontmatter, with quick add for missing terms.",
+  "version": "2.0.0",
+  "minAppVersion": "1.5.0",
+  "description": "Connect ==highlighted== terms to reference notes with a unified sidebar, highlights overview, customizable tooltips, and optional FSRS flashcard review.",
   "author": "saeedghobadi",
   "isDesktopOnly": false,
   "fundingUrl": "https://reymit.ir/singhaf9270"
