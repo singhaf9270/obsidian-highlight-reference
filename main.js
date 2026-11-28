@@ -5052,3 +5052,5 @@ function renderCreatorSupport(container, language) {
 
 module.exports = HighlightReferencePlugin;
 /* nosourcemap */
+
+/* nosourcemap */
