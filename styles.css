@@ -3033,3 +3033,576 @@ details.hm-settings-group[open] .hm-settings-group-chev {
 .hm-settings-group-body .setting-item:first-child {
   border-top: none;
 }
+
+/* ============================================================
+   20. Polished Tabbed Settings, Redesigned Add/Edit Modal & Editor Muted Highlights
+   ============================================================ */
+
+/* --- Settings Hero Header --- */
+.hm-set-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  border-radius: var(--radius-l, 14px);
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary)),
+    var(--background-secondary)
+  );
+  border: 1px solid var(--background-modifier-border);
+}
+
+.hm-set-hero-start {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-width: 0;
+}
+
+.hm-set-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--interactive-accent) 16%, var(--background-primary));
+  border: 1px solid color-mix(in srgb, var(--interactive-accent) 30%, var(--background-modifier-border));
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+.hm-set-hero-icon svg {
+  width: 21px;
+  height: 21px;
+}
+
+.hm-set-hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.hm-set-hero-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hm-set-hero-title {
+  margin: 0;
+  font-size: 1.15em;
+  font-weight: var(--font-bold);
+  color: var(--text-normal);
+  line-height: 1.3;
+}
+
+.hm-set-hero-ver {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+  color: var(--text-accent);
+  font-size: 0.74em;
+  font-weight: var(--font-semibold);
+  font-family: var(--font-monospace);
+}
+
+.hm-set-hero-sub {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+button.hm-set-whatsnew-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  cursor: pointer;
+  box-shadow: none;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+button.hm-set-whatsnew-btn:hover {
+  border-color: var(--interactive-accent);
+  color: var(--text-accent);
+}
+.hm-set-whatsnew-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-accent);
+}
+.hm-set-whatsnew-ic svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- Horizontal Underline Tab Navigation --- */
+.hm-set-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.hm-set-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.hm-set-nav button.hm-set-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: var(--radius-m, 8px) var(--radius-m, 8px) 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-medium);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  flex-shrink: 0;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.hm-set-nav button.hm-set-tab:hover {
+  color: var(--text-normal);
+  background: color-mix(in srgb, var(--background-modifier-hover) 70%, transparent);
+}
+
+.hm-set-nav button.hm-set-tab.is-active {
+  color: var(--text-accent);
+  font-weight: var(--font-semibold);
+  background: color-mix(in srgb, var(--interactive-accent) 7%, transparent);
+}
+
+.hm-set-nav button.hm-set-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 3px 3px 0 0;
+  background: var(--interactive-accent);
+}
+
+.hm-set-tab-ic {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.85;
+}
+.hm-set-tab-ic svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* --- Settings Tab Panel & Grouped Cards --- */
+.hm-set-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: hm-fade 0.16s ease;
+}
+
+.hm-set-card {
+  border-radius: var(--radius-l, 12px);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.025);
+}
+
+.hm-set-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.hm-set-card-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-accent);
+}
+.hm-set-card-ic svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hm-set-card-title {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-bold);
+  color: var(--text-normal);
+  letter-spacing: 0.01em;
+}
+
+.hm-set-card-body {
+  padding: 4px 16px 8px;
+}
+
+.hm-set-card-body .setting-item {
+  padding: 12px 0;
+  border-top: 1px solid color-mix(in srgb, var(--background-modifier-border) 65%, transparent);
+}
+.hm-set-card-body .setting-item:first-child {
+  border-top: none;
+}
+
+/* --- Minimal & Sleek Add/Edit Meaning Modal (v3) --- */
+.modal.hm-add-modal-shell {
+  width: min(500px, 94vw);
+  max-width: 94vw;
+  border-radius: var(--radius-xl, 16px);
+  padding: 20px 22px 18px;
+}
+
+.hm-add-modal {
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.hm-am2-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hm-am2-term-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.hm-am2-term-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
+  color: var(--text-normal);
+  font-size: 1.12em;
+  font-weight: var(--font-bold);
+  line-height: 1.35;
+  unicode-bidi: plaintext;
+  transition: background-color 0.18s ease;
+}
+
+.hm-am2-term-chip.has-tint {
+  background: color-mix(in srgb, var(--hm-preview-tint) 22%, var(--background-secondary));
+}
+
+.hm-am2-mode-tag {
+  font-size: 0.74em;
+  font-weight: var(--font-medium);
+  color: var(--text-faint);
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+}
+
+.hm-am2-quick-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.hm-am2-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+  transition: color 0.14s ease, background-color 0.14s ease;
+}
+.hm-am2-icon-btn:hover {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+.hm-am2-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.hm-am2-icon-btn.is-copied,
+.hm-sb-mini-btn.hm-copy-btn.is-copied {
+  color: #2f9b63;
+}
+
+/* Minimal Inline Color Dots */
+.hm-am2-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.hm-am2-swatches {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.hm-am2-swatches button.hm-am2-swatch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  padding: 0;
+  border-radius: 50%;
+  border: none;
+  background: var(--hm-swatch-color, var(--background-secondary));
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.hm-am2-swatches button.hm-am2-swatch svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.8;
+}
+.hm-am2-swatches button.hm-am2-swatch.is-default {
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+.hm-am2-swatches button.hm-am2-swatch:hover {
+  transform: scale(1.18);
+}
+.hm-am2-swatches button.hm-am2-swatch.is-selected {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.8px var(--interactive-accent);
+  transform: scale(1.12);
+}
+
+.hm-am2-color-lbl {
+  font-size: 0.76em;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* Primary Meaning Textarea */
+.hm-am2-textarea {
+  width: 100%;
+  min-height: 132px;
+  resize: vertical;
+  padding: 12px 14px;
+  border-radius: var(--radius-l, 12px);
+  background: var(--background-secondary);
+  border: 1px solid transparent;
+  font-size: var(--font-ui-small);
+  line-height: 1.75;
+  color: var(--text-normal);
+  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.hm-am2-textarea:focus {
+  background: var(--background-primary);
+  border-color: var(--interactive-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+}
+
+/* Subtle Inline Aliases Row */
+.hm-am2-alias-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 10px;
+  border-radius: var(--radius-m, 9px);
+  background: var(--background-secondary);
+  border: 1px solid transparent;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+.hm-am2-alias-row:focus-within {
+  background: var(--background-primary);
+  border-color: var(--background-modifier-border);
+}
+.hm-am2-alias-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+.hm-am2-alias-ic svg {
+  width: 14px;
+  height: 14px;
+}
+.hm-am2-alias-row input.hm-am2-alias-input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 6px 2px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+.hm-am2-alias-row input.hm-am2-alias-input:focus {
+  box-shadow: none;
+  border: none;
+}
+
+/* Minimal Footer */
+.hm-am2-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.hm-am2-footer-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hm-am2-ref-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78em;
+  color: var(--text-muted);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hm-am-ref-ic {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-accent);
+  flex-shrink: 0;
+}
+.hm-am-ref-ic svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hm-am-ref-select {
+  height: 28px;
+  font-size: var(--font-ui-smaller);
+}
+
+.hm-am2-buttons {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+button.hm-am2-btn-ghost {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  box-shadow: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button.hm-am2-btn-ghost:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.hm-am2-btn-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-radius: 8px;
+}
+.hm-am-save-ic {
+  display: inline-flex;
+  align-items: center;
+}
+.hm-am-save-ic svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* --- Muted / Inactive Gray Style for Undefined Highlights (Reading View + Edit Mode) --- */
+body.hm-mute-missing .markdown-preview-view mark.hm-missing,
+body.hm-mute-missing .markdown-rendered mark.hm-missing,
+body.hm-mute-missing .markdown-source-view.mod-cm6 .cm-s-obsidian .cm-line span.cm-highlight.hm-missing,
+body.hm-mute-missing .markdown-source-view.mod-cm6 .cm-s-obsidian .cm-line .hm-missing.cm-highlight,
+body.hm-mute-missing .markdown-source-view.mod-cm6 .cm-s-obsidian .cm-line .hm-missing .cm-highlight {
+  background-color: color-mix(in srgb, var(--text-muted) 18%, transparent) !important;
+  background: color-mix(in srgb, var(--text-muted) 18%, transparent) !important;
+  color: var(--text-muted) !important;
+  border-bottom: 1.5px dashed color-mix(in srgb, var(--text-muted) 45%, transparent) !important;
+  border-radius: 3px 3px 0 0;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+body.hm-mute-missing .markdown-preview-view mark.hm-missing:hover,
+body.hm-mute-missing .markdown-rendered mark.hm-missing:hover,
+body.hm-mute-missing .markdown-source-view.mod-cm6 .cm-s-obsidian .cm-line span.cm-highlight.hm-missing:hover,
+body.hm-mute-missing .markdown-source-view.mod-cm6 .cm-s-obsidian .cm-line .hm-missing:hover .cm-highlight {
+  opacity: 1;
+  color: var(--text-normal) !important;
+}
+
+/* Status underline in Edit Mode (Live Preview) as well */
+.markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-found {
+  border-bottom: 2px solid var(--interactive-accent);
+  border-radius: 3px 3px 0 0;
+}
+.markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-missing {
+  border-bottom: 1.5px dashed var(--text-muted);
+  border-radius: 3px 3px 0 0;
+}
+
+/* Difficulty colors in Edit Mode (Live Preview) as well */
+body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-srs-again {
+  background-color: color-mix(in srgb, #e07b84 22%, transparent);
+  border-bottom: 2px solid #d76b79;
+}
+body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-srs-hard {
+  background-color: color-mix(in srgb, #e6b96f 22%, transparent);
+  border-bottom: 2px solid #c99745;
+}
+body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-srs-good {
+  background-color: color-mix(in srgb, #65b9a2 20%, transparent);
+  border-bottom: 2px solid #4b9e87;
+}
+body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight.hm-srs-easy {
+  background-color: color-mix(in srgb, #74bd7c 22%, transparent);
+  border-bottom: 2px solid #52a462;
+}
