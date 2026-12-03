@@ -539,85 +539,20 @@ function createHighlightStatusExtension(plugin) {
   if (!cmView || !cmState || !cmView.ViewPlugin || !cmView.Decoration || !cmState.RangeSetBuilder || !cmState.StateEffect) {
     return null;
   }
-  const { ViewPlugin, Decoration, WidgetType } = cmView;
+  const { ViewPlugin, Decoration } = cmView;
   const { RangeSetBuilder, StateEffect } = cmState;
   const refreshEffect = StateEffect.define();
-
-  class InlineMeaningWidget extends (WidgetType || class {}) {
-    constructor(kind, term, text, concealed) {
-      super();
-      this.kind = kind; // "meaning" | "missing" | "quick-add"
-      this.term = term;
-      this.text = text;
-      this.concealed = concealed;
-    }
-    eq(other) {
-      return (
-        other &&
-        other.kind === this.kind &&
-        other.term === this.term &&
-        other.text === this.text &&
-        other.concealed === this.concealed
-      );
-    }
-    toDOM() {
-      const t = plugin.t();
-      if (this.kind === "meaning") {
-        const span = document.createElement("span");
-        span.className = "hm-inline-meaning hm-cm-inline" + (this.concealed ? " hm-inline-meaning--concealed" : "");
-        span.setAttribute("data-hm-injected", "1");
-        span.setAttribute("data-hm-term", normalizeTerm(this.term));
-        span.setText(this.text || "—");
-        span.addEventListener("mousedown", (e) => e.stopPropagation());
-        span.addEventListener("click", (e) => e.stopPropagation());
-        return span;
-      }
-      if (this.kind === "missing") {
-        const badge = document.createElement("span");
-        badge.className = "hm-inline-missing hm-cm-inline";
-        badge.setAttribute("data-hm-injected", "1");
-        badge.setText("؟");
-        badge.setAttribute("aria-label", t.tooltipAdd);
-        badge.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
-        badge.addEventListener("click", (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          plugin.addToDictionary(this.term);
-        });
-        return badge;
-      }
-      const btn = document.createElement("button");
-      btn.className = "hm-quick-add-btn hm-cm-inline";
-      btn.setAttribute("type", "button");
-      btn.setAttribute("data-hm-injected", "1");
-      btn.setText("+");
-      btn.setAttribute("aria-label", t.tooltipAdd);
-      btn.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
-      btn.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        plugin.addToDictionary(this.term);
-      });
-      return btn;
-    }
-    ignoreEvent() {
-      return true;
-    }
-  }
 
   const buildDecorations = (view) => {
     const builder = new RangeSetBuilder();
     if (!plugin.activeRefs.length && !plugin.dictionary.size) return builder.finish();
     const showStatus = Boolean(plugin.settings.highlightStatusStyle || plugin.settings.muteMissingHighlights);
     const showDiff = plugin.settings.colorHighlightsByDifficulty !== false;
-    const inlineMode = plugin.settings.inlineMeaning || "off";
-    const wantInline = inlineMode !== "off" || Boolean(plugin.settings.quickAddIcon);
-    if (!showStatus && !showDiff && !wantInline) return builder.finish();
+    if (!showStatus && !showDiff) return builder.finish();
 
     const doc = view.state.doc;
     const processedLines = new Set();
     const re = /==([^=\n]+)==/g;
-    const items = [];
 
     for (const { from, to } of view.visibleRanges) {
       let pos = from;
@@ -653,43 +588,8 @@ function createHighlightStatusExtension(plugin) {
                   classes.push(`hm-srs-${status}`);
                 }
               }
-              const absStart = line.from + mStart;
-              const absEnd = line.from + mEnd;
               if (classes.length) {
-                items.push({ from: absStart, to: absEnd, deco: Decoration.mark({ class: classes.join(" ") }) });
-              }
-              if (WidgetType && wantInline) {
-                if (isFound && (inlineMode === "found" || inlineMode === "both")) {
-                  const meanText = stripTagsForDisplay(list[0].meaning || "") || "—";
-                  items.push({
-                    from: absEnd,
-                    to: absEnd,
-                    deco: Decoration.widget({
-                      widget: new InlineMeaningWidget("meaning", term, meanText, Boolean(plugin.settings.clickToRevealInline)),
-                      side: 1,
-                    }),
-                  });
-                } else if (!isFound) {
-                  if (inlineMode === "missing" || inlineMode === "both") {
-                    items.push({
-                      from: absEnd,
-                      to: absEnd,
-                      deco: Decoration.widget({
-                        widget: new InlineMeaningWidget("missing", term, "", false),
-                        side: 1,
-                      }),
-                    });
-                  } else if (plugin.settings.quickAddIcon) {
-                    items.push({
-                      from: absEnd,
-                      to: absEnd,
-                      deco: Decoration.widget({
-                        widget: new InlineMeaningWidget("quick-add", term, "", false),
-                        side: 1,
-                      }),
-                    });
-                  }
-                }
+                builder.add(line.from + mStart, line.from + mEnd, Decoration.mark({ class: classes.join(" ") }));
               }
             }
           }
@@ -697,10 +597,6 @@ function createHighlightStatusExtension(plugin) {
         if (line.to >= to) break;
         pos = line.to + 1;
       }
-    }
-    items.sort((a, b) => a.from - b.from || a.to - b.to);
-    for (const it of items) {
-      builder.add(it.from, it.to, it.deco);
     }
     return builder.finish();
   };
@@ -5440,7 +5336,7 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
   }
 
   renderTooltipTab(panel, L, isFa) {
-    const tipCard = this.createCard(panel, isFa ? "تولتیپ و هاور (Reading View و Live Preview)" : "Tooltip & Hover (Reading View & Live Preview)", "message-square-text");
+    const tipCard = this.createCard(panel, isFa ? "تولتیپ و هاور" : "Tooltip & Hover", "message-square-text");
 
     new Setting(tipCard)
       .setName(isFa ? "فعال‌سازی کامل تولتیپ" : "Enable tooltips")

@@ -3609,17 +3609,12 @@ body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight
 
 
 /* ============================================================
-   21. Audit Fixes: Live Preview Inline Meaning, Active Grade & 4-Band Card Colors
+   21. Audit Fixes: Inline Meaning Isolation, Active Grade & 4-Band Card Colors
    ============================================================ */
 .hm-inline-meaning {
   unicode-bidi: isolate;
   max-width: 100%;
   line-height: 1.45;
-}
-
-.hm-cm-inline {
-  user-select: none;
-  pointer-events: auto;
 }
 
 .hm-sb-mini-btn.hm-sb-danger-btn:hover {
