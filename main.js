@@ -28,6 +28,7 @@ const VIEW_TYPE_GLOSSARY = "highlight-reference-sidebar";
 
 const DEFAULT_SETTINGS = {
   fmKey: "reference",
+  tooltipEnabled: true,
   hoverEnabled: true,
   hoverDelay: 200,
   showNotFound: true,
@@ -483,7 +484,9 @@ const getSrsEaseScore = (record) => {
 const getSrsEaseBand = (record) => {
   const score = getSrsEaseScore(record);
   if (score === null) return "new";
-  return score < 0.25 ? "hard" : score < 0.45 ? "challenging" : score < 0.65 ? "steady" : score < 0.82 ? "easy" : "very-easy";
+  if (score < 0.42) return "hard";
+  if (score < 0.72) return "steady";
+  return "easy";
 };
 
 const cleanTerm = (raw) =>
@@ -536,20 +539,85 @@ function createHighlightStatusExtension(plugin) {
   if (!cmView || !cmState || !cmView.ViewPlugin || !cmView.Decoration || !cmState.RangeSetBuilder || !cmState.StateEffect) {
     return null;
   }
-  const { ViewPlugin, Decoration } = cmView;
+  const { ViewPlugin, Decoration, WidgetType } = cmView;
   const { RangeSetBuilder, StateEffect } = cmState;
   const refreshEffect = StateEffect.define();
+
+  class InlineMeaningWidget extends (WidgetType || class {}) {
+    constructor(kind, term, text, concealed) {
+      super();
+      this.kind = kind; // "meaning" | "missing" | "quick-add"
+      this.term = term;
+      this.text = text;
+      this.concealed = concealed;
+    }
+    eq(other) {
+      return (
+        other &&
+        other.kind === this.kind &&
+        other.term === this.term &&
+        other.text === this.text &&
+        other.concealed === this.concealed
+      );
+    }
+    toDOM() {
+      const t = plugin.t();
+      if (this.kind === "meaning") {
+        const span = document.createElement("span");
+        span.className = "hm-inline-meaning hm-cm-inline" + (this.concealed ? " hm-inline-meaning--concealed" : "");
+        span.setAttribute("data-hm-injected", "1");
+        span.setAttribute("data-hm-term", normalizeTerm(this.term));
+        span.setText(this.text || "—");
+        span.addEventListener("mousedown", (e) => e.stopPropagation());
+        span.addEventListener("click", (e) => e.stopPropagation());
+        return span;
+      }
+      if (this.kind === "missing") {
+        const badge = document.createElement("span");
+        badge.className = "hm-inline-missing hm-cm-inline";
+        badge.setAttribute("data-hm-injected", "1");
+        badge.setText("؟");
+        badge.setAttribute("aria-label", t.tooltipAdd);
+        badge.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+        badge.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          plugin.addToDictionary(this.term);
+        });
+        return badge;
+      }
+      const btn = document.createElement("button");
+      btn.className = "hm-quick-add-btn hm-cm-inline";
+      btn.setAttribute("type", "button");
+      btn.setAttribute("data-hm-injected", "1");
+      btn.setText("+");
+      btn.setAttribute("aria-label", t.tooltipAdd);
+      btn.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        plugin.addToDictionary(this.term);
+      });
+      return btn;
+    }
+    ignoreEvent() {
+      return true;
+    }
+  }
 
   const buildDecorations = (view) => {
     const builder = new RangeSetBuilder();
     if (!plugin.activeRefs.length && !plugin.dictionary.size) return builder.finish();
     const showStatus = Boolean(plugin.settings.highlightStatusStyle || plugin.settings.muteMissingHighlights);
     const showDiff = plugin.settings.colorHighlightsByDifficulty !== false;
-    if (!showStatus && !showDiff) return builder.finish();
+    const inlineMode = plugin.settings.inlineMeaning || "off";
+    const wantInline = inlineMode !== "off" || Boolean(plugin.settings.quickAddIcon);
+    if (!showStatus && !showDiff && !wantInline) return builder.finish();
 
     const doc = view.state.doc;
     const processedLines = new Set();
     const re = /==([^=\n]+)==/g;
+    const items = [];
 
     for (const { from, to } of view.visibleRanges) {
       let pos = from;
@@ -559,7 +627,6 @@ function createHighlightStatusExtension(plugin) {
           processedLines.add(line.number);
           const text = line.text;
           if (text.includes("==")) {
-            // Find inline code spans to skip
             const codeRanges = [];
             const codeRe = /`[^`]*`/g;
             let cm;
@@ -586,8 +653,43 @@ function createHighlightStatusExtension(plugin) {
                   classes.push(`hm-srs-${status}`);
                 }
               }
+              const absStart = line.from + mStart;
+              const absEnd = line.from + mEnd;
               if (classes.length) {
-                builder.add(line.from + mStart, line.from + mEnd, Decoration.mark({ class: classes.join(" ") }));
+                items.push({ from: absStart, to: absEnd, deco: Decoration.mark({ class: classes.join(" ") }) });
+              }
+              if (WidgetType && wantInline) {
+                if (isFound && (inlineMode === "found" || inlineMode === "both")) {
+                  const meanText = stripTagsForDisplay(list[0].meaning || "") || "—";
+                  items.push({
+                    from: absEnd,
+                    to: absEnd,
+                    deco: Decoration.widget({
+                      widget: new InlineMeaningWidget("meaning", term, meanText, Boolean(plugin.settings.clickToRevealInline)),
+                      side: 1,
+                    }),
+                  });
+                } else if (!isFound) {
+                  if (inlineMode === "missing" || inlineMode === "both") {
+                    items.push({
+                      from: absEnd,
+                      to: absEnd,
+                      deco: Decoration.widget({
+                        widget: new InlineMeaningWidget("missing", term, "", false),
+                        side: 1,
+                      }),
+                    });
+                  } else if (plugin.settings.quickAddIcon) {
+                    items.push({
+                      from: absEnd,
+                      to: absEnd,
+                      deco: Decoration.widget({
+                        widget: new InlineMeaningWidget("quick-add", term, "", false),
+                        side: 1,
+                      }),
+                    });
+                  }
+                }
               }
             }
           }
@@ -595,6 +697,10 @@ function createHighlightStatusExtension(plugin) {
         if (line.to >= to) break;
         pos = line.to + 1;
       }
+    }
+    items.sort((a, b) => a.from - b.from || a.to - b.to);
+    for (const it of items) {
+      builder.add(it.from, it.to, it.deco);
     }
     return builder.finish();
   };
@@ -1882,6 +1988,7 @@ class GlossarySidebarView extends ItemView {
     this.activeTab = plugin.settings.sidebarDefaultTab || "glossary";
     this.searchQuery = "";
     this.selectedTag = null;
+    this.statusFilter = "all"; // "all" | "due" | "hard" | "steady" | "easy" | "unreviewed"
     this.backlinksCache = null; // Map<termKey, TFile[]>
     this.scanningBacklinks = false;
     this.missingExpanded = false;
@@ -1984,12 +2091,15 @@ class GlossarySidebarView extends ItemView {
   }
 
   async renderBody(bodyEl) {
+    const prevScroll = bodyEl.scrollTop || 0;
     bodyEl.empty();
     if (this.plugin.sidebarStudySession && this.plugin.settings.studyEnabled !== false) {
       this.renderSidebarStudySession(bodyEl);
+      bodyEl.scrollTop = prevScroll;
       return;
     }
     await this.renderUnifiedView(bodyEl);
+    bodyEl.scrollTop = prevScroll;
   }
 
   async renderUnifiedView(bodyEl) {
@@ -2138,7 +2248,7 @@ class GlossarySidebarView extends ItemView {
 
     // 5. Sort Dropdown + Asc/Desc Toggle
     let sortMode = this.plugin.settings.sidebarSort || "alpha";
-    const srsOnlyModes = new Set(["unreviewed", "hard-to-easy", "easy-to-hard", "most-lapses"]);
+    const srsOnlyModes = new Set(["unreviewed", "hard-to-easy", "easy-to-hard", "most-lapses", "last-review", "reps"]);
     if (!studyOn && srsOnlyModes.has(sortMode)) sortMode = "alpha";
     const sortDir = this.plugin.settings.sidebarSortDir === "desc" ? "desc" : "asc";
 
@@ -2149,6 +2259,8 @@ class GlossarySidebarView extends ItemView {
       ...(studyOn
         ? [
             { id: "unreviewed", label: isFa ? "مرتب‌سازی: وضعیت مرور (مرورنشده)" : "Sort: Review status" },
+            { id: "last-review", label: isFa ? "مرتب‌سازی: تاریخ آخرین مرور" : "Sort: Last review date" },
+            { id: "reps", label: isFa ? "مرتب‌سازی: تعداد مرور" : "Sort: Review count" },
             { id: "hard-to-easy", label: isFa ? "مرتب‌سازی: سخت به آسان" : "Sort: Hard to easy" },
             { id: "easy-to-hard", label: isFa ? "مرتب‌سازی: آسان به سخت" : "Sort: Easy to hard" },
             { id: "most-lapses", label: isFa ? "مرتب‌سازی: بیشترین خطا" : "Sort: Most lapses" },
@@ -2213,9 +2325,46 @@ class GlossarySidebarView extends ItemView {
       }
     }
 
+    if (studyOn) {
+      const srsMap = this.plugin.settings.srsData || {};
+      const nowTs = Date.now();
+      const statusFilters = [
+        { id: "all", label: isFa ? "همه" : "All" },
+        { id: "due", label: isFa ? "آماده مرور" : "Due" },
+        { id: "hard", label: isFa ? "دشوار" : "Hard" },
+        { id: "steady", label: isFa ? "متوسط" : "Steady" },
+        { id: "easy", label: isFa ? "آسان" : "Easy" },
+        { id: "unreviewed", label: isFa ? "مرورنشده" : "New" },
+      ];
+      const stBar = bodyEl.createDiv({ cls: "hm-sb-tags hm-sb-status-bar" });
+      for (const sf of statusFilters) {
+        const chip = stBar.createEl("button", {
+          cls: "hm-tag-chip" + (this.statusFilter === sf.id ? " is-active" : ""),
+          text: sf.label,
+        });
+        chip.addEventListener("click", () => {
+          this.statusFilter = sf.id;
+          this.renderBody(bodyEl);
+        });
+      }
+      this._srsFilterCache = { srsMap, nowTs };
+    }
+
     const q = normalizeTerm(this.searchQuery);
     const filtered = entries.filter((e) => {
       if (this.selectedTag && !(e.tags || []).includes(this.selectedTag)) return false;
+      if (studyOn && this.statusFilter && this.statusFilter !== "all") {
+        const rec = (this.plugin.settings.srsData || {})[normalizeTerm(e.term)];
+        const band = getSrsEaseBand(rec);
+        const nowTs = this._srsFilterCache?.nowTs || Date.now();
+        if (this.statusFilter === "due") {
+          if (rec && (rec.nextReview || 0) > nowTs) return false;
+        } else if (this.statusFilter === "unreviewed") {
+          if (band !== "new") return false;
+        } else if (band !== this.statusFilter) {
+          return false;
+        }
+      }
       if (!q) return true;
       if (normalizeTerm(e.term).includes(q)) return true;
       if ((e.aliases || []).some((a) => normalizeTerm(a).includes(q))) return true;
@@ -2278,6 +2427,38 @@ class GlossarySidebarView extends ItemView {
         cls: "hm-sb-group-letter",
         text: wantHardFirst ? (isFa ? "از سخت‌ترین به آسان‌ترین" : "Hardest to easiest") : (isFa ? "از آسان‌ترین به سخت‌ترین" : "Easiest to hardest"),
       });
+      gh.createSpan({ cls: "hm-sb-group-count", text: String(sorted.length) });
+      for (const e of sorted) this.renderEntryCard(grp, e);
+      return;
+    }
+
+    if (sortMode === "last-review" && studyOn) {
+      const srs = this.plugin.settings.srsData || {};
+      const sorted = [...filtered].sort((a, b) => {
+        const ta = Number(srs[normalizeTerm(a.term)]?.lastReview) || 0;
+        const tb = Number(srs[normalizeTerm(b.term)]?.lastReview) || 0;
+        if (ta !== tb) return (tb - ta) * dirMul;
+        return a.term.localeCompare(b.term, locale);
+      });
+      const grp = bodyEl.createDiv({ cls: "hm-sb-group" });
+      const gh = grp.createDiv({ cls: "hm-sb-group-header" });
+      gh.createSpan({ cls: "hm-sb-group-letter", text: isFa ? "بر اساس تاریخ آخرین مرور" : "By last review date" });
+      gh.createSpan({ cls: "hm-sb-group-count", text: String(sorted.length) });
+      for (const e of sorted) this.renderEntryCard(grp, e);
+      return;
+    }
+
+    if (sortMode === "reps" && studyOn) {
+      const srs = this.plugin.settings.srsData || {};
+      const sorted = [...filtered].sort((a, b) => {
+        const ra = Number(srs[normalizeTerm(a.term)]?.reps) || 0;
+        const rb = Number(srs[normalizeTerm(b.term)]?.reps) || 0;
+        if (ra !== rb) return (rb - ra) * dirMul;
+        return a.term.localeCompare(b.term, locale);
+      });
+      const grp = bodyEl.createDiv({ cls: "hm-sb-group" });
+      const gh = grp.createDiv({ cls: "hm-sb-group-header" });
+      gh.createSpan({ cls: "hm-sb-group-letter", text: isFa ? "بر اساس تعداد مرور" : "By review count" });
       gh.createSpan({ cls: "hm-sb-group-count", text: String(sorted.length) });
       for (const e of sorted) this.renderEntryCard(grp, e);
       return;
@@ -2446,6 +2627,19 @@ class GlossarySidebarView extends ItemView {
       this.plugin.openAddModal(entry.term, entry);
     });
 
+    const delLbl = isFaCopy ? "حذف واژه از واژه‌نامه (بدون حذف هایلایت)" : "Delete from glossary (keeps highlight)";
+    const delBtn = acts.createEl("button", {
+      cls: "hm-sb-mini-btn hm-sb-danger-btn",
+      attr: { "aria-label": delLbl, title: delLbl },
+    });
+    setIcon(delBtn, "eraser");
+    delBtn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (window.confirm(isFaCopy ? `«${entry.term}» از واژه‌نامه حذف شود؟ (هایلایت یادداشت حفظ می‌شود)` : `Delete “${entry.term}” from glossary? (Note highlight stays intact)`)) {
+        await this.plugin.deleteGlossaryEntry(entry);
+      }
+    });
+
     const preview = stripTagsForDisplay(entry.meaning || "").replace(/\s+/g, " ").trim();
     const srs = this.plugin.settings.srsData?.[normalizeTerm(entry.term)];
     card.addClass(`hm-sb-ease-${getSrsEaseBand(srs)}`);
@@ -2463,11 +2657,17 @@ class GlossarySidebarView extends ItemView {
         { cls: "hm-fc-btn-easy", label: isFaCard ? "آسان" : "Easy", grade: 3 },
       ];
       for (const r of ratings) {
-        const btn = bar.createEl("button", { cls: "hm-inline-rate-btn " + r.cls, text: r.label });
+        const isCur = srs && srs.reps > 0 && srs.lastGrade === r.grade;
+        const btn = bar.createEl("button", {
+          cls: "hm-inline-rate-btn " + r.cls + (isCur ? " is-current-grade" : ""),
+          text: r.label,
+        });
         btn.addEventListener("click", async (e) => {
           e.stopPropagation();
-          await this.plugin.recordSrsReview(entry.term, r.grade);
-          new Notice(isFaCard ? `مرور «${entry.term}» ثبت شد` : `Reviewed “${entry.term}”`, 1500);
+          const recorded = await this.plugin.recordSrsReview(entry.term, r.grade);
+          if (recorded) {
+            new Notice(isFaCard ? `مرور «${entry.term}» ثبت شد` : `Reviewed “${entry.term}”`, 1500);
+          }
         });
       }
       return bar;
@@ -2852,6 +3052,9 @@ class HighlightReferencePlugin extends Plugin {
     this.showTimer = null;
     this.hideTimer = null;
     this._noteRefreshTimer = null;
+    this._sidebarRefreshTimer = null;
+    this._srsReviewLocks = new Set();
+    this._indexingGlobal = false;
     this.commandIds = [];
     this.ribbonEl = null;
 
@@ -2883,7 +3086,10 @@ class HighlightReferencePlugin extends Plugin {
 
     this.registerEvent(this.app.workspace.on("file-open", () => this.loadDictionaryForActive()));
     this.registerEvent(this.app.workspace.on("active-leaf-change", () => this.loadDictionaryForActive()));
-    this.registerEvent(this.app.workspace.on("layout-change", () => this.refreshReadingViewMarks()));
+    this.registerEvent(this.app.workspace.on("layout-change", () => {
+      this.refreshReadingViewMarks();
+      this.refreshEditorDecorations();
+    }));
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
         if (file instanceof TFile && this.activeNote && file.path === this.activeNote.path) {
@@ -2948,65 +3154,7 @@ class HighlightReferencePlugin extends Plugin {
       el.querySelectorAll("mark").forEach((m) => marks.push(m));
       if (!marks.length) return;
 
-      const mode = this.settings.inlineMeaning || "off";
-      const t = this.t();
-
-      marks.forEach((mark) => {
-        const term = cleanTerm(mark.textContent);
-        if (!term) return;
-        const list = this.dictionary.get(normalizeTerm(term));
-        const isFound = Boolean(list && list.length);
-
-        if (this.settings.highlightStatusStyle || this.settings.muteMissingHighlights) {
-          mark.addClass(isFound ? "hm-found" : "hm-missing");
-        }
-        const review = this.settings.srsData?.[normalizeTerm(term)];
-        if (review?.lastGrade != null) {
-          const status = ["again", "hard", "good", "easy"][Math.max(0, Math.min(3, review.lastGrade))];
-          mark.addClass(`hm-srs-${status}`);
-        }
-
-        if (isFound) {
-          if (mode === "found" || mode === "both") {
-            const span = document.createElement("span");
-            span.className = "hm-inline-meaning";
-            span.setText(stripTagsForDisplay(list[0].meaning) || "—");
-            if (this.settings.clickToRevealInline) {
-              span.addClass("hm-inline-meaning--concealed");
-              mark.addEventListener("click", (evt) => {
-                evt.preventDefault(); evt.stopPropagation();
-                span.classList.toggle("is-revealed");
-              }, { once: false });
-              mark.setAttribute("title", this.settings.language === "fa" ? "برای نمایش معنی کلیک کن" : "Click to reveal meaning");
-            }
-            mark.insertAdjacentElement("afterend", span);
-          }
-        } else {
-          if (mode === "missing" || mode === "both") {
-            const qBadge = document.createElement("span");
-            qBadge.className = "hm-inline-missing";
-            qBadge.setText("؟");
-            qBadge.setAttribute("aria-label", t.tooltipAdd);
-            qBadge.addEventListener("click", (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              this.addToDictionary(term);
-            });
-            mark.insertAdjacentElement("afterend", qBadge);
-          } else if (this.settings.quickAddIcon) {
-            const addBtn = document.createElement("button");
-            addBtn.className = "hm-quick-add-btn";
-            addBtn.setText("+");
-            addBtn.setAttribute("aria-label", t.tooltipAdd);
-            addBtn.addEventListener("click", (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              this.addToDictionary(term);
-            });
-            mark.insertAdjacentElement("afterend", addBtn);
-          }
-        }
-      });
+      marks.forEach((mark) => this.syncMarkElement(mark));
     });
 
     this.registerMarkdownCodeBlockProcessor("highlight-glossary", async (source, el, ctx) => {
@@ -3032,7 +3180,12 @@ class HighlightReferencePlugin extends Plugin {
     clearTimeout(this.showTimer);
     clearTimeout(this.hideTimer);
     clearTimeout(this._noteRefreshTimer);
+    clearTimeout(this._sidebarRefreshTimer);
     this.hideTooltip(true);
+    this.dictCache.clear();
+    this.globalIndex.clear();
+    this.knownRefPaths.clear();
+    if (this._srsReviewLocks) this._srsReviewLocks.clear();
     document.body.removeClass("hm-blur-mode");
     document.body.removeClass("hm-color-by-difficulty");
     document.body.removeClass("hm-mute-missing");
@@ -3063,9 +3216,91 @@ class HighlightReferencePlugin extends Plugin {
     this.refreshReadingViewMarks();
   }
 
+  syncMarkElement(mark) {
+    if (!mark || mark.closest(".hm-tooltip") || mark.closest(".hm-glossary-block")) return;
+    // Remove previously injected plugin siblings to prevent duplicates and clear stale inline meanings
+    let sib = mark.nextElementSibling;
+    while (
+      sib &&
+      (sib.getAttribute("data-hm-injected") === "1" ||
+        sib.classList.contains("hm-inline-meaning") ||
+        sib.classList.contains("hm-inline-missing") ||
+        sib.classList.contains("hm-quick-add-btn"))
+    ) {
+      const toRemove = sib;
+      sib = sib.nextElementSibling;
+      toRemove.remove();
+    }
+
+    const term = cleanTerm(mark.textContent);
+    if (!term) return;
+    const key = normalizeTerm(term);
+    const list = this.dictionary.get(key);
+    const isFound = Boolean(list && list.length);
+    const showStatus = Boolean(this.settings.highlightStatusStyle || this.settings.muteMissingHighlights);
+    const mode = this.settings.inlineMeaning || "off";
+    const t = this.t();
+
+    mark.removeClass("hm-found", "hm-missing", "hm-srs-again", "hm-srs-hard", "hm-srs-good", "hm-srs-easy");
+    if (showStatus) {
+      mark.addClass(isFound ? "hm-found" : "hm-missing");
+    }
+    const review = this.settings.srsData?.[key];
+    if (isFound && review?.lastGrade != null) {
+      const status = ["again", "hard", "good", "easy"][Math.max(0, Math.min(3, review.lastGrade))];
+      mark.addClass(`hm-srs-${status}`);
+    }
+
+    if (isFound) {
+      if (mode === "found" || mode === "both") {
+        const span = document.createElement("span");
+        span.className = "hm-inline-meaning";
+        span.setAttribute("data-hm-injected", "1");
+        span.setAttribute("data-hm-term", key);
+        span.setText(stripTagsForDisplay(list[0].meaning) || "—");
+        if (this.settings.clickToRevealInline) {
+          span.addClass("hm-inline-meaning--concealed");
+          mark.setAttribute("title", this.settings.language === "fa" ? "برای نمایش معنی کلیک کن" : "Click to reveal meaning");
+        } else {
+          mark.removeAttribute("title");
+        }
+        mark.insertAdjacentElement("afterend", span);
+      } else {
+        mark.removeAttribute("title");
+      }
+    } else {
+      mark.removeAttribute("title");
+      if (mode === "missing" || mode === "both") {
+        const qBadge = document.createElement("span");
+        qBadge.className = "hm-inline-missing";
+        qBadge.setAttribute("data-hm-injected", "1");
+        qBadge.setText("؟");
+        qBadge.setAttribute("aria-label", t.tooltipAdd);
+        qBadge.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.addToDictionary(term);
+        });
+        mark.insertAdjacentElement("afterend", qBadge);
+      } else if (this.settings.quickAddIcon) {
+        const addBtn = document.createElement("button");
+        addBtn.className = "hm-quick-add-btn";
+        addBtn.setAttribute("type", "button");
+        addBtn.setAttribute("data-hm-injected", "1");
+        addBtn.setText("+");
+        addBtn.setAttribute("aria-label", t.tooltipAdd);
+        addBtn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          this.addToDictionary(term);
+        });
+        mark.insertAdjacentElement("afterend", addBtn);
+      }
+    }
+  }
+
   refreshReadingViewMarks() {
     const leaves = this.app.workspace.getLeavesOfType("markdown");
-    const showStatus = Boolean(this.settings.highlightStatusStyle || this.settings.muteMissingHighlights);
     const activePath = this.activeNote ? this.activeNote.path : null;
 
     for (const leaf of leaves) {
@@ -3073,33 +3308,7 @@ class HighlightReferencePlugin extends Plugin {
       if (!view || !view.contentEl) continue;
       if (activePath && view.file && view.file.path !== activePath) continue;
       const marks = view.contentEl.querySelectorAll(".markdown-preview-view mark, .markdown-rendered mark");
-      marks.forEach((mark) => {
-        if (mark.closest(".hm-tooltip") || mark.closest(".hm-glossary-block")) return;
-        const term = cleanTerm(mark.textContent);
-        if (!term) return;
-        const key = normalizeTerm(term);
-        const list = this.dictionary.get(key);
-        const isFound = Boolean(list && list.length);
-
-        mark.removeClass("hm-found", "hm-missing");
-        if (showStatus) {
-          mark.addClass(isFound ? "hm-found" : "hm-missing");
-        }
-
-        const review = this.settings.srsData?.[key];
-        mark.removeClass("hm-srs-again", "hm-srs-hard", "hm-srs-good", "hm-srs-easy");
-        if (isFound && review?.lastGrade != null) {
-          const status = ["again", "hard", "good", "easy"][Math.max(0, Math.min(3, review.lastGrade))];
-          mark.addClass(`hm-srs-${status}`);
-        }
-
-        if (isFound) {
-          const next = mark.nextElementSibling;
-          if (next && (next.classList.contains("hm-quick-add-btn") || next.classList.contains("hm-inline-missing"))) {
-            next.remove();
-          }
-        }
-      });
+      marks.forEach((mark) => this.syncMarkElement(mark));
     }
   }
 
@@ -3172,14 +3381,22 @@ class HighlightReferencePlugin extends Plugin {
 
   async recordSrsReview(term, grade) {
     const key = normalizeTerm(term);
+    if (!key) return false;
+    if (this._srsReviewLocks && this._srsReviewLocks.has(key)) return false;
+    if (this._srsReviewLocks) {
+      this._srsReviewLocks.add(key);
+      window.setTimeout(() => this._srsReviewLocks.delete(key), 700);
+    }
     if (!this.settings.srsData) this.settings.srsData = {};
     const now = Date.now();
     const rating = Math.max(1, Math.min(4, Number(grade) + 1)); // FSRS: Again=1 ... Easy=4
     const cur = this.settings.srsData[key] || { stability: 0, difficulty: 0, reps: 0, lapses: 0, nextReview: 0, lastReview: 0, state: "new" };
+    // Allow correcting a just-recorded grade within 60 seconds without inflating reps
+    const isCorrection = Boolean(cur.reps > 0 && cur.lastReview && (now - cur.lastReview) < 60000 && cur.lastGrade !== (rating - 1));
     const w = FSRS_W;
     let stability, difficulty;
     const elapsed = cur.lastReview ? Math.max(0, (now - cur.lastReview) / DAY_MS) : 0;
-    if (!cur.reps || !cur.stability || !cur.difficulty) {
+    if (!cur.reps || !cur.stability || !cur.difficulty || (isCorrection && cur.reps === 1)) {
       stability = w[rating - 1];
       difficulty = Math.max(1, Math.min(10, w[4] - Math.exp(w[5] * (rating - 1)) + 1));
     } else {
@@ -3198,9 +3415,17 @@ class HighlightReferencePlugin extends Plugin {
       stability = Math.max(0.1, stability);
     }
     const interval = rating === 1 ? 0.01 : Math.max(1, Math.min(36500, Math.round(stability / FSRS_FACTOR * (Math.pow(FSRS_DESIRED_RETENTION, 1 / FSRS_DECAY) - 1))));
+    let nextReps = (cur.reps || 0) + (isCorrection ? 0 : 1);
+    let nextLapses = cur.lapses || 0;
+    if (isCorrection) {
+      if (cur.lastGrade === 0 && rating !== 1) nextLapses = Math.max(0, nextLapses - 1);
+      else if (cur.lastGrade !== 0 && rating === 1) nextLapses += 1;
+    } else if (rating === 1) {
+      nextLapses += 1;
+    }
     this.settings.srsData[key] = {
       stability: Number(stability.toFixed(4)), difficulty: Number(difficulty.toFixed(4)),
-      reps: (cur.reps || 0) + 1, lapses: (cur.lapses || 0) + (rating === 1 ? 1 : 0),
+      reps: nextReps, lapses: nextLapses,
       lastReview: now, nextReview: now + interval * DAY_MS, state: rating === 1 ? "relearning" : "review", lastGrade: rating - 1,
     };
     await this.persistSrs();
@@ -3212,6 +3437,7 @@ class HighlightReferencePlugin extends Plugin {
     });
     this.refreshSidebarViews();
     this.refreshEditorDecorations();
+    return true;
   }
 
   async persistSrs() {
@@ -3480,17 +3706,27 @@ class HighlightReferencePlugin extends Plugin {
     if (leaf) workspace.revealLeaf(leaf);
   }
 
-  refreshSidebarViews() {
-    const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_GLOSSARY);
-    for (const leaf of leaves) {
-      if (leaf.view && typeof leaf.view.render === "function") {
-        leaf.view.render();
+  refreshSidebarViews(immediate) {
+    const doRefresh = () => {
+      const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_GLOSSARY);
+      for (const leaf of leaves) {
+        if (leaf.view && typeof leaf.view.render === "function") {
+          leaf.view.render();
+        }
       }
+    };
+    clearTimeout(this._sidebarRefreshTimer);
+    if (immediate) {
+      doRefresh();
+      return;
     }
+    this._sidebarRefreshTimer = window.setTimeout(doRefresh, 100);
   }
 
   async rebuildGlobalIndex() {
-    if (!this.settings.globalIndexEnabled) return;
+    if (!this.settings.globalIndexEnabled || this._indexingGlobal) return;
+    this._indexingGlobal = true;
+    try {
     const refFiles = new Map();
     const files = this.app.vault.getMarkdownFiles();
     for (const f of files) {
@@ -3519,6 +3755,9 @@ class HighlightReferencePlugin extends Plugin {
     this.globalIndex = new Map();
     for (const rf of refFiles.values()) {
       await this.indexSingleRefFile(rf);
+    }
+    } finally {
+      this._indexingGlobal = false;
     }
   }
 
@@ -4263,8 +4502,8 @@ class HighlightReferencePlugin extends Plugin {
 
   async saveEntry(termRaw, meaningRaw, existing, aliases, targetRefPath) {
     const t = this.t();
-    const term = cleanTerm(String(termRaw || "")).replace(/=+/g, "").replace(/::/g, ":").trim();
-    if (!term) {
+    const term = cleanTerm(String(termRaw || "")).replace(/=+/g, "").replace(/::/g, ":").replace(/\s+/g, " ").trim();
+    if (!term || !/[\p{L}\p{N}]/u.test(term)) {
       new Notice(t.invalidTerm);
       return false;
     }
@@ -4276,6 +4515,15 @@ class HighlightReferencePlugin extends Plugin {
     if (!file) {
       new Notice(t.chooseRefFirst);
       return false;
+    }
+
+    // Prevent case-insensitive duplicates in the same reference file
+    if (!existing) {
+      const dupList = this.dictionary.get(normalizeTerm(term)) || [];
+      const sameFileDup = dupList.find((e) => e.path === file.path);
+      if (sameFileDup) {
+        existing = sameFileDup;
+      }
     }
 
     const entryText = this.formatEntryLines(term, meaning, aliases);
@@ -4332,8 +4580,11 @@ class HighlightReferencePlugin extends Plugin {
   }
 
   onMouseOver(evt) {
-    if (!this.settings.hoverEnabled) return;
+    if (this.settings.tooltipEnabled === false || !this.settings.hoverEnabled) return;
     if (this.tooltipPinned) return;
+    if (evt.buttons !== 0) return;
+    const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+    if (sel) return;
     if (!this.dictionary.size && (!this.settings.showNotFound || !this.dictionaryPaths.length)) return;
     const hit = this.getHighlightFromEvent(evt);
     if (!hit) return;
@@ -4367,6 +4618,7 @@ class HighlightReferencePlugin extends Plugin {
     const isFa = this.settings.language === "fa";
 
     if (action === "tooltip") {
+      if (this.settings.tooltipEnabled === false) return false;
       if (!hasEntries) {
         const crossHits = this.findCrossReferences(hit.term);
         if (crossHits.length) {
@@ -4433,8 +4685,24 @@ class HighlightReferencePlugin extends Plugin {
       }
     }
 
+    const sel = window.getSelection ? window.getSelection().toString().trim() : "";
+    if (sel) return;
+
     const hit = this.getHighlightFromEvent(evt);
     if (!hit) return;
+
+    // Handle click-to-reveal inline meaning cleanly for both Reading View and Live Preview
+    const inlineMode = this.settings.inlineMeaning || "off";
+    if (
+      !evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !evt.altKey &&
+      this.settings.clickToRevealInline &&
+      (inlineMode === "found" || inlineMode === "both")
+    ) {
+      const nextSib = hit.el.nextElementSibling;
+      if (nextSib && nextSib.classList.contains("hm-inline-meaning--concealed")) {
+        nextSib.classList.toggle("is-revealed");
+      }
+    }
 
     let action = this.settings.clickAction || "tooltip";
     if (evt.shiftKey) action = this.settings.shiftClickAction || "none";
@@ -4471,6 +4739,7 @@ class HighlightReferencePlugin extends Plugin {
   }
 
   async showTooltip(triggerEl, term, isChained) {
+    if (this.settings.tooltipEnabled === false) return;
     const t = this.t();
     const entries = this.dictionary.get(normalizeTerm(term));
     const hasEntries = entries && entries.length > 0;
@@ -5135,6 +5404,34 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
         })
       );
 
+    const resetCard = this.createCard(panel, isFa ? "بازگردانی تنظیمات" : "Reset Settings", "rotate-ccw");
+    new Setting(resetCard)
+      .setName(isFa ? "بازگردانی تنظیمات به حالت اولیه" : "Reset settings to defaults")
+      .setDesc(isFa ? "تنظیمات ظاهر، کلیک و مرور به مقادیر پیش‌فرض برمی‌گردد؛ تاریخچهٔ مرور (FSRS) و مراجع پوشه‌ها حفظ می‌شوند." : "Resets UI and interaction settings to defaults while preserving your FSRS review history and folder references.")
+      .addButton((btn) =>
+        btn
+          .setButtonText(isFa ? "بازگردانی پیش‌فرض" : "Reset defaults")
+          .setWarning()
+          .onClick(async () => {
+            if (!window.confirm(isFa ? "تنظیمات پلاگین به حالت اولیه بازگردد؟ (اطلاعات واژه‌نامه و مرور حفظ می‌شود)" : "Reset plugin settings to defaults? (Your glossary and review history will be kept)")) return;
+            const keepSrs = this.plugin.settings.srsData;
+            const keepFolders = this.plugin.settings.folderRefs;
+            const keepVer = this.plugin.settings.lastSeenVersion;
+            this.plugin.settings = Object.assign({}, DEFAULT_SETTINGS, {
+              srsData: keepSrs,
+              folderRefs: keepFolders,
+              lastSeenVersion: keepVer,
+            });
+            await this.plugin.saveSettings();
+            this.plugin.applyBlurBodyClass();
+            this.plugin.applyDifficultyColorBodyClass();
+            this.plugin.applyMuteMissingBodyClass();
+            await this.plugin.reloadCommandsForLanguage();
+            this.display();
+            new Notice(isFa ? "✅ تنظیمات به حالت پیش‌فرض بازگشت." : "✅ Settings reset to defaults.");
+          })
+      );
+
     const hintCallout = panel.createDiv({ cls: "hm-setting-callout" });
     const hintIc = hintCallout.createSpan({ cls: "hm-setting-callout-icon" });
     setIcon(hintIc, "info");
@@ -5143,7 +5440,18 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
   }
 
   renderTooltipTab(panel, L, isFa) {
-    const tipCard = this.createCard(panel, isFa ? "تولتیپ و هاور" : "Tooltip & Hover", "message-square-text");
+    const tipCard = this.createCard(panel, isFa ? "تولتیپ و هاور (Reading View و Live Preview)" : "Tooltip & Hover (Reading View & Live Preview)", "message-square-text");
+
+    new Setting(tipCard)
+      .setName(isFa ? "فعال‌سازی کامل تولتیپ" : "Enable tooltips")
+      .setDesc(isFa ? "در صورت غیرفعال‌کردن، هیچ تولتیپی با هاور یا کلیک نمایش داده نمی‌شود (مستقل از مخفی‌کردن معنی داخل تولتیپ)." : "Master switch for tooltips. When disabled, neither hover nor click will open tooltips.")
+      .addToggle((toggle) =>
+        toggle.setValue(this.plugin.settings.tooltipEnabled !== false).onChange(async (v) => {
+          this.plugin.settings.tooltipEnabled = v;
+          if (!v) this.plugin.hideTooltip(true);
+          await this.plugin.saveSettings();
+        })
+      );
 
     new Setting(tipCard)
       .setName(L.hoverEnabled)
@@ -5193,6 +5501,8 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
         dd.onChange(async (v) => {
           this.plugin.settings.inlineMeaning = v;
           await this.plugin.saveSettings();
+          this.plugin.refreshReadingViewMarks();
+          this.plugin.refreshEditorDecorations();
         });
       });
 
@@ -5203,6 +5513,7 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
         toggle.setValue(this.plugin.settings.highlightStatusStyle).onChange(async (v) => {
           this.plugin.settings.highlightStatusStyle = v;
           await this.plugin.saveSettings();
+          this.plugin.refreshReadingViewMarks();
           this.plugin.refreshEditorDecorations();
         })
       );
@@ -5237,6 +5548,8 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
         toggle.setValue(this.plugin.settings.quickAddIcon).onChange(async (v) => {
           this.plugin.settings.quickAddIcon = v;
           await this.plugin.saveSettings();
+          this.plugin.refreshReadingViewMarks();
+          this.plugin.refreshEditorDecorations();
         })
       );
   }
@@ -5336,7 +5649,10 @@ class HighlightReferenceSettingTab extends PluginSettingTab {
       .setName(isFa ? "نمایش معنی هایلایت با کلیک" : "Reveal inline meaning on click")
       .setDesc(isFa ? "معنی کنار هایلایت ابتدا پنهان می‌ماند و با کلیک روی خود هایلایت نمایش داده می‌شود." : "Inline meanings start concealed and are revealed by clicking the term.")
       .addToggle((toggle) => toggle.setValue(Boolean(this.plugin.settings.clickToRevealInline)).onChange(async (v) => {
-        this.plugin.settings.clickToRevealInline = v; await this.plugin.saveSettings();
+        this.plugin.settings.clickToRevealInline = v;
+        await this.plugin.saveSettings();
+        this.plugin.refreshReadingViewMarks();
+        this.plugin.refreshEditorDecorations();
       }));
 
     new Setting(srsCard)

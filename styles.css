@@ -3606,3 +3606,53 @@ body.hm-color-by-difficulty .markdown-source-view.mod-cm6 .cm-line .cm-highlight
   background-color: color-mix(in srgb, #74bd7c 22%, transparent);
   border-bottom: 2px solid #52a462;
 }
+
+
+/* ============================================================
+   21. Audit Fixes: Live Preview Inline Meaning, Active Grade & 4-Band Card Colors
+   ============================================================ */
+.hm-inline-meaning {
+  unicode-bidi: isolate;
+  max-width: 100%;
+  line-height: 1.45;
+}
+
+.hm-cm-inline {
+  user-select: none;
+  pointer-events: auto;
+}
+
+.hm-sb-mini-btn.hm-sb-danger-btn:hover {
+  background: color-mix(in srgb, var(--text-error) 14%, transparent);
+  color: var(--text-error);
+}
+
+.hm-inline-rate-bar button.hm-inline-rate-btn.is-current-grade {
+  box-shadow: 0 0 0 1.5px currentColor;
+  font-weight: var(--font-bold);
+}
+
+.hm-sb-status-bar {
+  margin-top: -2px;
+}
+
+/* Ensure 4-band sidebar card colors match: Gray (new), Red (hard), Blue (steady), Green (easy) */
+.hm-sb-card.hm-sb-ease-new,
+.hm-study-card.hm-study-ease-new {
+  border-inline-start-color: #8b949e;
+}
+.hm-sb-card.hm-sb-ease-hard,
+.hm-study-card.hm-study-ease-hard {
+  border-inline-start-color: #d65b60;
+  background: color-mix(in srgb, #d65b60 10%, var(--background-primary));
+}
+.hm-sb-card.hm-sb-ease-steady,
+.hm-study-card.hm-study-ease-steady {
+  border-inline-start-color: #4b9ce2;
+  background: color-mix(in srgb, #4b9ce2 10%, var(--background-primary));
+}
+.hm-sb-card.hm-sb-ease-easy,
+.hm-study-card.hm-study-ease-easy {
+  border-inline-start-color: #3fb950;
+  background: color-mix(in srgb, #3fb950 10%, var(--background-primary));
+}

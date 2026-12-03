@@ -1,7 +1,7 @@
 {
   "id": "highlight-reference",
   "name": "Highlight Reference",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "minAppVersion": "1.5.0",
   "description": "Connect ==highlighted== terms to reference notes with a unified sidebar, highlights overview, customizable tooltips, and optional FSRS flashcard review.",
   "author": "saeedghobadi",
